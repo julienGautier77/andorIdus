@@ -107,7 +107,6 @@ class ANDOR(QtCore.QThread):
         self.outamp      = None
         self.hsspeed     = None
         self.vsspeed     = None
-        self.serial      = None
         self.exposure    = None
         self.accumulate  = None
         self.kinetic     = None
