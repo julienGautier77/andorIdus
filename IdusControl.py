@@ -9,12 +9,13 @@ C:\\Program Files\\Andor SOLIS\\Drivers\\atmcd32d"
 version : 2021.10
 """
 
-__author__='julien Gautier'
-__version__='2022.09'
+import __init__
+__version__ = __init__.__version__
+__author__ = __init__.__author__
 
 
 from PyQt6.QtWidgets import QApplication,QVBoxLayout,QHBoxLayout,QWidget,QPushButton,QLayout
-from PyQt6.QtWidgets import QComboBox,QSlider,QLabel,QSpinBox,QToolButton,QMenu,QInputDialog,QDockWidget,QDoubleSpinBox
+from PyQt6.QtWidgets import QComboBox,QSlider,QLabel,QSpinBox,QToolButton,QMenu,QInputDialog,QDockWidget,QDoubleSpinBox,QProgressBar
 from pyqtgraph.Qt import QtCore
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon
@@ -29,6 +30,7 @@ import andorIdiusSDK2
 version=str(__version__)
 
 class CAMERA(QWidget):
+    updateBar_signal=QtCore.pyqtSignal(object) # signal for update progressbar
     datareceived=QtCore.pyqtSignal(bool) # signal emited when receive image
     signalData=QtCore.pyqtSignal(object)
     def __init__(self,cam='Default',confFile='confCamera.ini',**kwds):
@@ -39,6 +41,10 @@ class CAMERA(QWidget):
         super(CAMERA, self).__init__()
         
         p = pathlib.Path(__file__)
+        self.progressWin = ProgressScreen(parent = self)
+        self.progressWin.setWindowFlags(Qt.WindowType.SplashScreen | Qt.WindowType.WindowStaysOnTopHint)
+        self.progressWin.show()
+        
         self.nbcam=cam
         
         self.kwds=kwds
@@ -87,13 +93,29 @@ class CAMERA(QWidget):
         self.nbShot=1
         self.isConnected=False
         self.version=str(__version__)
+        print('IdusControl version :',self.version)
+        try :
+            import visu
+            self.visuVersion=str(visu.__version__)
+        except :
+            self.visuVersion='?'
         
+        text = 'Connect to Camera name  : ' + self.nbcam + ' ...'
+        self.updateBar_signal.emit([text,25])
         self.openCam()
+        text = 'Set Camera Parameters  ......'
+        self.updateBar_signal.emit([text,50])
         self.setup()
+        text = 'widget loading  ' + self.nbcam + ' ...'
+        self.updateBar_signal.emit([text,75])
         self.setCamPara()
+        self.updateBar_signal.emit(['end',100])
+        self.progressWin.close()
         #self.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt6'))
     def openCam(self):
-        try : 
+        self.ccdName=str(self.conf.value(self.nbcam+"/nameCDD",'Idus'))
+        self.cameraType=str(self.conf.value(self.nbcam+"/camType",'Andor'))
+        try :
             self.CAM=andorIdiusSDK2.ANDOR(cam=self.nbcam,conf=self.conf)
             self.isConnected=True
             print('connect')
@@ -104,7 +126,8 @@ class CAMERA(QWidget):
         '''set min max gain and exp value of cam in the widget
         '''
         
-        if self.isConnected==True: 
+        if self.isConnected==True:
+            self.setWindowTitle(self.cameraType+"   " + self.ccdName+'   (serial '+str(self.CAM.serial)+')     v. '+ self.version+"   " +'Visu v. '+ self.visuVersion)
             self.CAM.SetSingleScan()
             
             # if camera is connected we address min and max value  and value to the shutter and gain box
@@ -132,7 +155,7 @@ class CAMERA(QWidget):
             self.actionButton()
             
         if  self.isConnected==False:
-            self.setWindowTitle('Visualization         No camera connected      '   +  'v.  '+ self.version)
+            self.setWindowTitle('No camera connected      '   +  'v.  '+ self.version+"   " +'Visu v. '+ self.visuVersion)
             self.runButton.setEnabled(False)
             self.snapButton.setEnabled(False)
             self.trigg.setEnabled(False)
@@ -627,13 +650,53 @@ class TEMPWIDGET(QWidget):
         
         time.sleep(0.1)
         event.accept()             
-            
+
+
+class ProgressScreen(QWidget):
+    
+    def __init__(self,parent=None):
+
+        super().__init__()
+
+        self.parent = parent 
+        p = pathlib.Path(__file__)
+        sepa = os.sep
+        self.icon = str(p.parent) + sepa+'icons' + sepa
+        self.setWindowIcon(QIcon(self.icon+'LOA.png'))
+        self.setWindowTitle(' Loading  ...')
+        self.setGeometry(600, 300, 300, 100)
+        layout = QVBoxLayout()
+
+        self.label = QLabel('Loading Andor Idus V'+str(__version__))
+        self.label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.label2 = QLabel("Laboratoire d'Optique Appliquée")
+        self.label2.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.label2.setStyleSheet('font :bold 20pt;color: white')
+        self.action = QLabel('Load visu')
+        layout.addWidget(self.label2)
+        layout.addWidget(self.label)
+        layout.addWidget(self.action)
+        self.progress_bar = QProgressBar()
+        layout.addWidget(self.progress_bar)
+
+        self.setLayout(layout)
+        if self.parent is not None:
+            self.parent.updateBar_signal.connect(self.setLabel)
+
+    def setLabel(self,labels) :
+        label = labels[0]
+        val = labels[1]
+        self.action.setText(str(label))
+        self.progress_bar.setValue(int(val))
+        QtCore.QCoreApplication.processEvents() # force refresh during loading
+
+
 if __name__ == "__main__":       
     
     appli = QApplication(sys.argv) 
     appli.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt6'))
     #pathVisu='C:/Users/UPX/Desktop/python/andorIdus/confCamera.ini'
-    e = CAMERA(cam='camDefault',fft='off',meas='on',affLight=False,separate=False,multi=False)#,confpath=pathVisu)  
+    e = CAMERA(cam='SpectroIdus',fft='off',meas='on',affLight=False,separate=False,multi=False)#,confpath=pathVisu)  
     e.show()
     # x= CAMERA(cam="cam2",fft='off',meas='on',affLight=True,multi=False)  
     # x.show()
