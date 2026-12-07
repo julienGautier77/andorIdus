@@ -12,7 +12,7 @@ version : 2021.10
 __author__='julien Gautier'
 __version__='2022.09'
 
-
+import matplotlib.pyplot as plt
 from PyQt6.QtWidgets import QApplication,QVBoxLayout,QHBoxLayout,QWidget,QPushButton,QLayout
 from PyQt6.QtWidgets import QComboBox,QSlider,QLabel,QSpinBox,QToolButton,QMenu,QInputDialog,QDockWidget,QDoubleSpinBox
 from pyqtgraph.Qt import QtCore
@@ -22,8 +22,56 @@ from PyQt6 import QtGui,QtCore
 import sys,time
 import pathlib,os
 import qdarkstyle
-
 import andorIdiusSDK2
+import pyqtgraph as pg
+import matplotlib.pyplot as plt
+import imageio
+import numpy as np
+import easygui
+from scipy.interpolate import interp1d
+
+import Analysis_code_functions as acf
+
+# from calibration_calcs import maxWid, maxLen, projmat, pixel2mm, screen_to_axis_distance_mm, dE_ds_interpolator, average_distance_covered, energy_interpolator,  energy_partition 
+
+# Reading in the data from the Calibration file
+# Not to open the calibration file everytime: # calibration_data = acf.load_calibration_file(easygui.fileopenbox(msg = 'Select the calibration data file', title = 'Select the calibration data file to carry out the analysis', default = '.txt'))
+calibration_data = acf.load_calibration_file(r"X:\Data\2025\BioDANA_juillet_2025\ESpec\Calibration\18-07-25\calibration_data_20250718_161726.txt")
+
+# Extracting the corners of the Lanex in the image
+corners_TL = [calibration_data['Corner_TL_x'], calibration_data['Corner_TL_y']]
+corners_TR = [calibration_data['Corner_TR_x'], calibration_data['Corner_TR_y']]
+corners_BR = [calibration_data['Corner_BR_x'], calibration_data['Corner_BR_y']]
+corners_BL = [calibration_data['Corner_BL_x'], calibration_data['Corner_BL_y']]
+
+# Calculate the points for the projective transformation of each image
+source_pts, destin_pts, maxWid, maxLen = acf.input_for_proj_mat(corners_TL, corners_TR, corners_BR, corners_BL)
+
+# Reading in the particle tracking data file
+distance_energy_calibration_file_address = calibration_data['Distance to Energy Calibration File']
+ds_dE_data = np.loadtxt(distance_energy_calibration_file_address, skiprows=1)
+
+# Extract the first, second, and third columns
+energy = ds_dE_data[:, 0]
+distance = ds_dE_data[:, 1]
+
+# Create an interpolation function for the energy distance conversion
+energy_interpolator = interp1d(distance, energy, kind='linear', fill_value='extrapolate')
+
+# Calculate the derivative of energy with respect to distance
+dE_ds = np.gradient(energy, distance)
+
+# Create the interpolator for the charge conservation calculations
+dE_ds_interpolator = interp1d(distance, dE_ds, kind='slinear')  # Try to make it smoother
+
+# Calculate the projective transform matrix
+projmat = acf.calc_perspective_transform_matrix(source_pts, destin_pts)
+
+# Extracting the other calibration related quantities
+pixel2mm = calibration_data['Average pixel to mm conversion ratio']
+screen_to_axis_distance_mm = calibration_data['The distance of the Lanex to the laser beam axis along the screen axis (mm)']
+average_distance_covered = calibration_data['Average Distance Covered (mm)']
+energy_partition = calibration_data['Energy partition used for background and divergence calculations (MeV)']
 
 
 version=str(__version__)
@@ -31,7 +79,7 @@ version=str(__version__)
 class CAMERA(QWidget):
     datareceived=QtCore.pyqtSignal(bool) # signal emited when receive image
     signalData=QtCore.pyqtSignal(object)
-    def __init__(self,cam='Default',confFile='confCamera.ini',**kwds):
+    def __init__(self,cam='Default', confFile='confCamera.ini', **kwds):
         '''
         '''
         
@@ -61,12 +109,6 @@ class CAMERA(QWidget):
         else: 
             self.aff="right"    
         
-        
-        
-        
-        
-        
-        
         # self.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt6')) # qdarkstyle :  black windows style
         self.confPath=str(p.parent / confFile) # ini file path
         self.conf=QtCore.QSettings(str(p.parent / self.confPath), QtCore.QSettings.Format.IniFormat) # ini file 
@@ -88,17 +130,18 @@ class CAMERA(QWidget):
         self.isConnected=False
         self.version=str(__version__)
         
-        self.openCam()
+        self.openCam(self.nbcam)
         self.setup()
         self.setCamPara()
         #self.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt6'))
-    def openCam(self):
-        try : 
-            self.CAM=andorIdiusSDK2.ANDOR(cam=self.nbcam,conf=self.conf)
-            self.isConnected=True
-            print('connect')
-        except :
-            self.isConnected=False 
+
+    def openCam(self,nbCAM='camDefault'):
+        self.nbCam=nbCAM
+        # try : 
+        self.CAM=andorIdiusSDK2.ANDOR(cam=self.nbCam,conf=self.conf )
+        self.isConnected=True
+        # except :
+        #     self.isConnected=False 
         
     def setCamPara(self):
         '''set min max gain and exp value of cam in the widget
@@ -109,9 +152,9 @@ class CAMERA(QWidget):
             
             # if camera is connected we address min and max value  and value to the shutter and gain box
             # print('camshutter',self.CAM.camParameter["exposureTime"])
-            if self.CAM.camParameter["expMax"] >1500: # we limit exposure time at 1500ms
-                self.hSliderShutter.setMaximum(1500)
-                self.exposureBox.setMaximum(1500)
+            if self.CAM.camParameter["expMax"] >10000: # we limit exposure time at 1500ms
+                self.hSliderShutter.setMaximum(10000)
+                self.exposureBox.setMaximum(10000)
             else :
                 self.hSliderShutter.setMaximum(self.CAM.camParameter["expMax"])
                 self.exposureBox.setMaximum(self.CAM.camParameter["expMax"])
@@ -128,7 +171,7 @@ class CAMERA(QWidget):
             self.tempWidget=TEMPWIDGET(CAM=self.CAM)
             
             self.CAM.GetTemperature()
-            print(self.CAM.temperature)
+            # print(self.CAM.temperature)
             self.actionButton()
             
         if  self.isConnected==False:
@@ -141,16 +184,14 @@ class CAMERA(QWidget):
             
             self.runButton.setStyleSheet("QToolButton:!pressed{border-image: url(%s);background-color: gray ;border-color: gray;}""QToolButton:pressed{image: url(%s);background-color: gray ;border-color: gray}"%(self.iconPlay,self.iconPlay))
             self.snapButton.setStyleSheet("QToolButton:!pressed{border-image: url(%s);background-color: gray ;border-color: gray;}""QToolButton:pressed{image: url(%s);background-color: gray ;border-color: gray}"%(self.iconSnap,self.iconSnap))
-            
-            
-            
+                  
     def setup(self):  
         
             """ user interface definition 
             """
-            # self.setWindowTitle('Visualization    '+ self.cameraType+"   " + self.ccdName+'       v.'+ self.version)
-            
-            
+            self.ccdName=self.conf.value(self.nbcam+"/camType")
+            self.numSerie=str(self.CAM.GetCameraSerialNumber())
+            self.setWindowTitle('Visualization    '+"   " + self.ccdName + ' serial :  ' + self.numSerie+  '       v.'+ self.version)
             hbox1=QHBoxLayout() # horizontal layout pour run snap stop
             self.sizebuttonMax=30
             self.sizebuttonMin=30
@@ -313,7 +354,7 @@ class CAMERA(QWidget):
                 self.visualisation=SEE(parent=self,name=self.nbcam,**self.kwds) ## Widget for visualisation and tools  self.confVisu permet d'avoir plusieurs camera et donc plusieurs fichier ini de visualisation
                 # self.visualisation.setWindowTitle('Visualization    '+ self.cameraType+"   " + self.ccdName+'       v.'+ self.version)
                 if self.separate==True:
-                    # print('ici')
+                    
                     self.vbox2=QVBoxLayout() 
                     self.vbox2.addWidget(self.visualisation)
                     if self.aff=='left':
@@ -355,6 +396,17 @@ class CAMERA(QWidget):
                 
             self.setLayout(hMainLayout)
             self.setContentsMargins(0, 0, 0, 0)
+            
+            # if  want to show the plot in another window
+            # self.winImage = pg.GraphicsLayoutWidget()
+            # self.winImage.show()
+            # self.p1 = self.winImage.addPlot()
+            # self.imh = pg.ImageItem()
+            # self.axeX = self.p1.getAxis('bottom')
+            # self.axeY = self.p1.getAxis('left')
+            # self.p1.addItem(self.imh)
+            
+            
             #self.setWindowFlags(QtCore.Qt.WindowStaysOnTopHint) # set window on the top 
             #self.activateWindow()
             #self.raise_()
@@ -379,7 +431,6 @@ class CAMERA(QWidget):
         self.CAM.newData.connect(self.Display)#,QtCore.Qt.DirectConnection)
         # self.TrigSoft.clicked.connect(self.softTrigger)
     
-    
     def oneImage(self):
         #self.nbShot=1
         self.acquireOneImage()
@@ -399,14 +450,37 @@ class CAMERA(QWidget):
         while time.time()<time_end:
             QtGui.QApplication.processEvents()    
     
-    def Display(self,data):
+    def Display(self,data): 
         '''Display data with visualisation module
         
         '''
         if self.multi==True:
             self.wait(0.1)
-        print('received')
+        # if(self.CAM.camID = 3170):
+        #     print('Eureka')
+
+        # self.imh.setImage(data, autoLevels=True, autoDownsample=True)
+        espec_img = np.fliplr(data.T)
+        # espec_img = np.fliplr(espec_img)       
+
+        # intensity_distribution_energy, x_axis, intensity_distribution_screen_mm, screen_distance_axis_mm = acf.process_image(espec_img, maxWid, maxLen, 
+        #                                                             projmat = projmat, 
+        #                                                             pixel2mm = pixel2mm, 
+        #                                                             screen_to_axis_distance = screen_to_axis_distance_mm, 
+        #                                                             dE_ds_interpolator = dE_ds_interpolator,
+        #                                                             average_distance_covered = average_distance_covered, 
+        #                                                             energy_interpolator = energy_interpolator, 
+        #                                                             energy_partition = energy_partition, 
+        #                                                             ROI_selection_percent = 0.65, 
+        #                                                             fine_cut_flag = True, 
+        #                                                             bg_flag = True, 
+        #                                                             PT_flag = True, 
+        #                                                             norm_flag = False)
+                       
+        # # energy_spectrum, energy_range, area_roi = was the output from process image earlier
+
         self.data=data
+
         self.signalData.emit(self.data)
         # self.visualisation.newDataReceived(self.data)
         self.imageReceived=True
@@ -426,9 +500,7 @@ class CAMERA(QWidget):
         self.conf.setValue(self.nbcam+"/shutter",float(sh))
         self.CAM.camParameter["exposureTime"]=sh
         self.conf.sync()
-    
-    
-    
+      
     def mSliderSetExposure(self): # for shutter slider 
         sh=self.hSliderShutter.value() 
         self.exposureBox.setValue(sh) # 
@@ -436,8 +508,7 @@ class CAMERA(QWidget):
         self.conf.setValue(self.nbcam+"/shutter",float(sh))
         self.CAM.camParameter["exposureTime"]=sh
         # self.conf.sync()
-        
-        
+             
     def trigger(self):
         
         ''' select trigger mode
@@ -465,7 +536,6 @@ class CAMERA(QWidget):
         # print('one acq')
         self.CAM.startOneAcq(self.nbShot)
         
-    
     def acquireMultiImage(self):    
         ''' 
             start the acquisition thread
@@ -480,8 +550,7 @@ class CAMERA(QWidget):
         self.trigg.setEnabled(False)
         
         self.CAM.startAcq() # start mutli image acquisition thread 
-        
-        
+               
     def stopAcq(self):
         '''Stop  acquisition
         '''
@@ -496,18 +565,14 @@ class CAMERA(QWidget):
         
         self.stopButton.setEnabled(False)
         self.stopButton.setStyleSheet("QToolButton:!pressed{border-image: url(%s);background-color: gray ;border-color: gray;}""QToolButton:pressed{image: url(%s);background-color: gray ;border-color: gray}"%(self.iconStop,self.iconStop) )
-        self.trigg.setEnabled(True)  
-    
-    
-    
+        self.trigg.setEnabled(True)      
     
     def update_temp(self, temp=None):
         # if temp == None:
         #     temp = self.mte.GetTemperature()
         # print(temp)
         self.tempBox.setText('%.1f °C' % temp)
-    
-    
+        
     def shutterChoice(self):
         ''' select shuuter mode
          Auto
@@ -519,9 +584,7 @@ class CAMERA(QWidget):
         
         
         self.CAM.SetShutter(typ=int(1),mode=self.iShutter,closingtime=int(50),openingtime=int(50))
-       
-    
-    
+          
     def open_widget(self,fene):
         
         """ open new widget 
@@ -543,8 +606,7 @@ class CAMERA(QWidget):
             self.CAM.CoolerOFF()
             time.sleep(0.1)
             self.CAM.closeCamera()
-        
-        
+               
     def closeEvent(self,event):
         ''' closing window event (cross button)
         '''
@@ -552,9 +614,6 @@ class CAMERA(QWidget):
              self.stopAcq()
              time.sleep(0.1)
              self.close()
-
-
-
 
 class ThreadTemperature(QtCore.QThread):
     """
@@ -575,10 +634,7 @@ class ThreadTemperature(QtCore.QThread):
             self.TEMP.emit(float(temp))
             if self.stopTemp:
                 break
-
-
-
-            
+           
 class TEMPWIDGET(QWidget):
     '''
     widget to set the temperature
@@ -593,6 +649,7 @@ class TEMPWIDGET(QWidget):
         self.setup()
         self.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt6'))
         self.cooler='off'
+
     def setup(self) :   
         self.setWindowIcon(QIcon('./icons/LOA.png'))
         self.setWindowTitle('Temperature')
@@ -619,7 +676,6 @@ class TEMPWIDGET(QWidget):
             self.CAM.CoolerON()
         self.CAM.SetTemperature(temp)
         
-    
     def closeEvent(self, event):
         """ when closing the window
         """
@@ -633,7 +689,7 @@ if __name__ == "__main__":
     appli = QApplication(sys.argv) 
     appli.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt6'))
     #pathVisu='C:/Users/UPX/Desktop/python/andorIdus/confCamera.ini'
-    e = CAMERA(cam='camDefault',fft='off',meas='on',affLight=False,separate=False,multi=False)#,confpath=pathVisu)  
+    e = CAMERA(cam='cam1',fft='off',meas='on',affLight=False,separate=False,multi=False)#,confpath=pathVisu)  
     e.show()
     # x= CAMERA(cam="cam2",fft='off',meas='on',affLight=True,multi=False)  
     # x.show()

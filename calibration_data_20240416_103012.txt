@@ -1,0 +1,30 @@
+Calibration Image='C:\Users\UPX\Documents\CAMILLA\FEB2024\23_02_2024\5N2inHe\HIGH\Spectrum_H_10.5bar_0.TIFF';
+
+Distance to Energy Calibration File='C:\Users\UPX\Desktop\python\andorIdus\ds_dE_preshoot.txt';
+
+Tracking Distance File='C:\Users\UPX\Desktop\python\andorIdus\Dsource_preshoot.txt';
+
+Average Distance Covered=371.87467781569967;
+
+Corner_TL_x=5.704;
+
+Corner_TL_y=535.901;
+
+Corner_TR_x=1389.155;
+
+Corner_TR_y=533.971;
+
+Corner_BR_x=1389.155;
+
+Corner_BR_y=331.374;
+
+Corner_BL_x=5.704;
+
+Corner_BL_y=356.457;
+
+Average pixel to mm conversion ratio=0.166;
+
+The distance of the Lanex to the laser beam axis along the screen axis (mm)=50.2;
+
+Energy partition used for background and divergence calculations (MeV)=1.5;
+

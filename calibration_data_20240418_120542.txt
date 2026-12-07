@@ -1,0 +1,30 @@
+Calibration Image='C:\Users\UPX\Desktop\APPLI-MED_April_2024_run\Calibration_data\2024-04-18\Calibration_image_high1203.TIFF';
+
+Distance to Energy Calibration File='C:\Users\UPX\Desktop\APPLI-MED_April_2024_run\Calibration_data\2024-04-18\ds_dE.txt';
+
+Tracking Distance File='C:\Users\UPX\Desktop\APPLI-MED_April_2024_run\Calibration_data\2024-04-18\Dsource.txt';
+
+Average Distance Covered=381.86345409999996;
+
+Corner_TL_x=121.474;
+
+Corner_TL_y=535.901;
+
+Corner_TR_x=1391.084;
+
+Corner_TR_y=533.971;
+
+Corner_BR_x=1391.084;
+
+Corner_BR_y=333.303;
+
+Corner_BL_x=119.545;
+
+Corner_BL_y=354.528;
+
+Average pixel to mm conversion ratio=0.196;
+
+The distance of the Lanex to the laser beam axis along the screen axis (mm)=42.6;
+
+Energy partition used for background and divergence calculations (MeV)=1.5;
+

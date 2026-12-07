@@ -1,0 +1,30 @@
+Calibration Image='E:\Feb_2024_experimental_run\E-Spec_measurements\01_03_2024_semi\9andhalfbar_13134_-37_3000_comp121_caseE\Spectrum_H_9bar_Ar_2.TIFF';
+
+Distance to Energy Calibration File='C:\Users\chait\OneDrive\Chaitanya_Varma_Study_Related\PhD\Work\Feb_2024_run\Analysing_data\ds_dE_post_run_increased_energy.txt';
+
+Tracking Distance File='C:\Users\chait\OneDrive\Chaitanya_Varma_Study_Related\PhD\Work\Feb_2024_run\Analysing_data\Dsource_post_run_increased_energy.txt';
+
+Average Distance Covered=390.54392558;
+
+Corner_TL_x=6.473;
+
+Corner_TL_y=536.041;
+
+Corner_TR_x=1390.933;
+
+Corner_TR_y=530.702;
+
+Corner_BR_x=1390.933;
+
+Corner_BR_y=333.176;
+
+Corner_BL_x=10.032;
+
+Corner_BL_y=359.869;
+
+Average pixel to mm conversion ratio=0.166;
+
+The distance of the Lanex to the laser beam axis along the screen axis (mm)=56.356;
+
+Energy partition used for background and divergence calculations (MeV)=1.5;
+

@@ -11,6 +11,8 @@ import numpy as np
 import sys
 import time
 from PyQt6.QtCore import Qt
+from PyQt6 import QtGui,QtCore
+from PyQt6 import QtGui,QtCore
 
 
 ERROR_CODE = {
@@ -74,18 +76,18 @@ class ANDOR(QtCore.QThread):
                 self.dll = ctypes.windll.LoadLibrary("C:\\Program Files\\Andor SOLIS\\Drivers\\atmcd64d")
         
         
-        self.nbcam=cam
-        
-        
         if conf==None:
-            self.conf=QtCore.QSettings('confCamera.ini', QtCore.QSettings.IniFormat)
+            self.conf=QtCore.QSettings('confCamera.ini', QtCore.QSettings.Format.IniFormat)
         else:
             self.conf=conf
-            
+        
+        self.nbcam=cam
+
+        self.idCAM=self.conf.value(self.nbcam+"/camId")
         self.camParameter=dict()
         self.verbosity   = True
         self.itrig='off'
-        self.Initialize()
+        self.Initialize(idCAM=self.idCAM)
         
         cw = ctypes.c_int()
         ch = ctypes.c_int()
@@ -125,9 +127,25 @@ class ANDOR(QtCore.QThread):
         self.isConnected=False
     
     
-    def Initialize(self):
+    def Initialize(self,idCAM=0):
+        serialToOpen = int(self.idCAM)
+        print('serial to open', serialToOpen )
+        print('cam available', self.GetAvailableCameras())
+        camAvailable=self.GetAvailableCameras()
         tekst = ctypes.c_char()  
-        error = self.dll.Initialize(ctypes.byref(tekst))
+        # print(tekst)
+        for i in range(0, camAvailable ): 
+            h=self.GetCameraHandle(i)  
+            # print(h)    
+            self.SetCurrentCamera(h)
+            error = self.dll.Initialize(ctypes.byref(tekst))
+            serial = int(self.GetCameraSerialNumber())
+            # print (serial )
+            if serial == serialToOpen:
+                break
+            else :
+                self.dll.ShutDown()
+
         self.verbose(ERROR_CODE[error], sys._getframe().f_code.co_name)
         xpixels = ctypes.c_int()
         ypixels = ctypes.c_int()
@@ -144,56 +162,29 @@ class ANDOR(QtCore.QThread):
     
     def verbose(self, error, function=''):
         if self.verbosity is True:
-            print( "[%s]: %s" %(function, error))
+            pass
+            # print( "[%s]: %s" %(function, error))
 
     def SetVerbose(self, state=True):
         self.verbose = state
     
-    
-    
-    
     def setCamParameter(self): 
         """Set initial parameters
         """
-               
         self.GetCameraSerialNumber()
         self.camID=self.serial
-        print(' connected @ serial : ',self.serial )
-                
-        
+        print(' connected @ serial : ', self.serial )
         self.LineTrigger=str('None') # for 
-        
         self.SetTriggerMode(0)
-        
-        
-        
-        self.camParameter["expMax"]=2000
+        self.camParameter["expMax"]=10000
         self.camParameter["expMin"]=0.1
-        
-        
-        
-        print (self.nbcam)
         self.camParameter["exposureTime"]=float(self.conf.value(self.nbcam+"/shutter"))
-        
-        
-        self.threadRunAcq=ThreadRunAcq(self)
-        
-        
+        self.threadRunAcq = ThreadRunAcq(self)
         self.threadRunAcq.newDataRun.connect(self.newImageReceived)
-           
-            
         self.threadOneAcq=ThreadOneAcq(self)
         self.threadOneAcq.newDataRun.connect(self.newImageReceived)
-        self.threadOneAcq.newStateCam.connect(self.stateCam)
-    
-    
-    
-    
-    
-    
-    
-    
-    
+        self.threadOneAcq.newStateCam.connect(self.stateCam)  
+
     ### Camera info    
     def GetAvailableCameras(self):
         Ncam = ctypes.c_long()
@@ -244,11 +235,9 @@ class ANDOR(QtCore.QThread):
         error = self.dll.GetCameraSerialNumber(ctypes.byref(serial))
         self.serial = serial.value
         self.verbose(ERROR_CODE[error], sys._getframe().f_code.co_name)
-        return ERROR_CODE[error]
+        return self.serial
     
         
-    
-    
     
     def SetReadMode(self, mode):
         #0: Full vertical binning
@@ -307,10 +296,13 @@ class ANDOR(QtCore.QThread):
     
     
     def setExposure(self, time):
-        time=time/1000 # in seconds
+        print('exp time ms ', time)
+        time=float(time/1000) # in seconds
+        print('time s',time)
         error = self.dll.SetExposureTime(ctypes.c_float(time))
         self.exposure = time
         self.verbose(ERROR_CODE[error], sys._getframe().f_code.co_name)
+        print('exp measure', self.GetAcquisitionTimings())
         return ERROR_CODE[error]
     
     
@@ -377,10 +369,9 @@ class ANDOR(QtCore.QThread):
         #error = self.dll.SetTemperature(byref(ctemperature))
         error = self.dll.SetTemperature(int(temperature))
         self.set_T = temperature
+        print('temperature set:', temperature)
         self.verbose(ERROR_CODE[error], sys._getframe().f_code.co_name)
         return ERROR_CODE[error]
-    
-    
     
     def setTrigger(self,trig='off'):
         '''set trigger mode on/off
@@ -445,7 +436,7 @@ class ANDOR(QtCore.QThread):
         numPixel=ctypes.c_ulong(int(dim))
         error = self.dll.GetAcquiredData(ctypes.pointer(cimage),numPixel)
         self.verbose(ERROR_CODE[error], sys._getframe().f_code.co_name)
-        print(len(cimage))
+        # print(len(cimage))
         # for i in range(len(cimage)):
         #     imageArray.append(cimage[i])
         # print((imageArray))
@@ -468,12 +459,6 @@ class ANDOR(QtCore.QThread):
         # return data.reshape(self.width , self.height)
                           
         
-        
-        
-        
-    
-    
-        
     def GetAcquisitionTimings(self):
         exposure   = ctypes.c_float()
         accumulate = ctypes.c_float()
@@ -482,9 +467,9 @@ class ANDOR(QtCore.QThread):
         self.exposure = exposure.value
         self.accumulate = accumulate.value
         self.kinetic = kinetic.value
+        print('exposure value',exposure.value)
         self.verbose(ERROR_CODE[error], sys._getframe().f_code.co_name)
         return ERROR_CODE[error]
-    
     
     
     def ShutDown(self):  # Careful with this one!!
@@ -545,7 +530,7 @@ class ANDOR(QtCore.QThread):
 class ThreadRunAcq(QtCore.QThread):
     '''Second thread for controling continus acquisition independtly
     '''
-    newDataRun=QtCore.Signal(object)
+    newDataRun=QtCore.pyqtSignal(object)
     
     def __init__(self, parent):
         
@@ -598,8 +583,8 @@ class ThreadRunAcq(QtCore.QThread):
 class ThreadOneAcq(QtCore.QThread):
     '''Second thread for controling one or anumber of  acquisition independtly
     '''
-    newDataRun=QtCore.Signal(object)
-    newStateCam=QtCore.Signal(bool) # signal to emit the state (running or not) of the camera
+    newDataRun=QtCore.pyqtSignal(object)
+    newStateCam=QtCore.pyqtSignal(bool) # signal to emit the state (running or not) of the camera
     
     def __init__(self, parent):
         
